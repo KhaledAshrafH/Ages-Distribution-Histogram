@@ -1,124 +1,134 @@
-# Ages Distripution Histogram using MPI and OpenMP
+<div align="center">
 
-This program implements a histogram using the Message Passing Interface (MPI) and OpenMP. The histogram is constructed based on a dataset containing group ages that watch a specific TV show. The program calculates the frequency of age groups and generates a frequency histogram to visually represent the data.
+<img src="assets/cover.png" alt="Ages Distribution Histogram cover" width="100%" />
 
-## Requirements
+# Ages Distribution Histogram
 
-To run this program, you need the following:
+**Hybrid MPI + OpenMP histogram in C: MPI scatters viewers' ages across processes, OpenMP threads bin each block, and rank 0 gathers the results into bar counts.**
 
-- MPI library installed (e.g., Open MPI, MPICH)
-- OpenMP library installed (compatible with your compiler)
-- C/C++ compiler (supporting MPI and OpenMP)
+<p>
+  <img src="https://img.shields.io/badge/C-A8B9CC?style=for-the-badge&logo=c&logoColor=black" alt="C" />
+  <img src="https://img.shields.io/badge/MPI-00599C?style=for-the-badge" alt="MPI" />
+  <img src="https://img.shields.io/badge/OpenMP-4B8BBE?style=for-the-badge" alt="OpenMP" />
+</p>
 
-## Code Input
+<a href="https://khaledashraf.vercel.app/en/projects/ages-distribution-histogram"><b>Portfolio</b></a> &nbsp;•&nbsp; <a href="https://github.com/KhaledAshrafH/Ages-Distribution-Histogram/issues"><b>Report an Issue</b></a>
 
-The program expects the following inputs:
+</div>
 
-1. Number of bars: Number of intervals or bins the range of values will be divided into.
-2. Number of points: Total number of data points in the dataset.
-3. Number of Threads: Number of threads to be used for parallel computation with OpenMP.
-4. Number of Processes: Number of processes to be used for parallel computation with MPI.
+---
 
-The dataset is assumed to be stored in a file named `dataset.txt`.
+## 📖 About
 
-## Code Output
+A TV channel wants to know **which age groups watch a show**. This program reads the viewers' ages from `dataset.txt`, splits the age range into a chosen number of **bars** (bins) and counts how many viewers fall into each one.
 
-The program generates the following output:
+It is a **hybrid parallel** program in C that uses both levels of parallelism found on a cluster:
 
-- The range of each interval/bar along with the count of data points falling into that interval.
+- **MPI** distributes the dataset across **processes** (distributed memory, one or more nodes).
+- **OpenMP** splits each process's share across **threads** (shared memory, inside a node).
 
-Example output:
+## ✨ Highlights
+
+- **Root-driven data decomposition**: rank 0 reads the file, finds the maximum age and computes the bar width, then the work is spread with MPI collectives.
+- **Even split with sentinel padding**: the array is padded with `-1` values to `Points_per_process × processes`, so a single `MPI_Scatter` gives every rank a block of the same size. Padding is ignored when counting.
+- **Four broadcasts** share the run parameters: total size, number of bars, bar width and block size.
+- **OpenMP inside each rank**: an `omp for` loop with a `static` schedule bins the rank's block.
+- **`MPI_Gather`** brings the bar index of every point back to rank 0, which counts them and prints one line per bar.
+
+## 🧠 How It Works
+
+```mermaid
+flowchart TB
+    subgraph R0["rank 0"]
+        A["read dataset.txt<br/>max age, Bars from stdin"] --> B["Range = ceil(max / Bars)<br/>pad with -1 sentinels"]
+    end
+    B -- "MPI_Bcast ×4<br/>size, Bars, Range, block size" --> S["MPI_Scatter<br/>one block per rank"]
+    S --> W["every rank: OpenMP threads<br/>bin their part of the block"]
+    W -- "MPI_Gather<br/>bar index per point" --> C["rank 0: count per bar, print"]
 ```
-The range starts with 0 and ends with 6 with a count of 2
-The range starts with 6 and ends with 12 with a count of 6
-The range starts with 12 and ends with 18 with a count of 4
-The range starts with 18 and ends with 24 with a count of 8
+
+**Binning rule.** With `Range = ⌈max / Bars⌉`, a value *v* goes to the first bar *l* with `v ≤ (l + 1) · Range`. Bar 0 covers 0…Range, bar 1 covers Range+1…2·Range, and so on, so the top bar always ends at the maximum age or just above it.
+
+## 🖥️ Example
+
+`dataset.txt` holds **33 ages from 1 to 100**, one per line. Three MPI processes, 4 bars:
+
+```console
+$ OMP_NUM_THREADS=1 mpirun -np 3 ./histogram
+Enter Number Of Bars
+4
+The Range Start With 0 , end with 25 with count 14
+The Range Start With 25 , end with 50 with count 10
+The Range Start With 50 , end with 75 with count 5
+The Range Start With 75 , end with 100 with count 4
 ```
 
-## Implementation Details
+The same data with **10 bars** (bar width 10), drawn from the printed counts:
 
-The program utilizes both MPI and OpenMP to achieve parallel computation.
+```text
+  0–10   █████████  9
+ 10–20   ███        3
+ 20–30   ████       4
+ 30–40   █████      5
+ 40–50   ███        3
+ 50–60   ███        3
+ 60–70   ██         2
+ 70–80   █          1
+ 80–90   ██         2
+ 90–100  █          1
+```
 
-### MPI (Message Passing Interface)
+## 🛠️ Tech Stack
 
-The MPI library is used to distribute the dataset among multiple processes and gather the results.
+| Area | Technologies |
+|---|---|
+| **Language** | C99 |
+| **Distributed memory** | MPI: MPI_Bcast, MPI_Scatter, MPI_Gather |
+| **Shared memory** | OpenMP: omp parallel, omp for with a static schedule |
+| **Build** | mpicc -fopenmp, CMakeLists.txt (CLion project) |
+| **Concepts** | Hybrid MPI + OpenMP, Data decomposition with sentinel padding, Histogram binning |
 
-1. Data Distribution:
+## 📁 Project Structure
 
-   - The dataset is divided equally among the available processes.
-   - Each process reads its portion of the dataset from the file.
+```text
+Ages-Distribution-Histogram
+├── main.c           # MPI + OpenMP histogram
+├── dataset.txt      # 33 ages, one per line
+└── CMakeLists.txt   # CLion project (C99)
+```
 
-2. Data Gathering:
+## 🚀 Getting Started
 
-   - MPI communication functions, such as `MPI_Scatter` and `MPI_Gather`, are used to distribute and gather data, respectively.
-   - The root process (rank 0) receives the data from all processes and merges it into a single dataset.
+**Prerequisites:** an MPI implementation (Open MPI or MPICH) and a compiler with OpenMP support (GCC or Clang).
 
-### OpenMP (Multi-threading)
+```bash
+git clone https://github.com/KhaledAshrafH/Ages-Distribution-Histogram.git
+cd Ages-Distribution-Histogram
+sed -i 's#/shared/dataset.txt#dataset.txt#' main.c      # see the note below
+mpicc -std=c99 -O2 -fopenmp main.c -o histogram
+OMP_NUM_THREADS=1 mpirun -np 3 ./histogram             # then type the number of bars
+```
 
-The OpenMP library is used for parallel computation within each process, utilizing multiple threads.
+> [!NOTE]
+> - `main.c` reads `/shared/dataset.txt`, a folder shared by the nodes of the cluster the program was run on; the `sed` line points it at the local file.
+> - Keep `OMP_NUM_THREADS=1` for now: inside the OpenMP loop the bar counter and the result index are shared between threads, so 2+ threads give wrong counts (see the Roadmap). With one thread per process, `-np 1`, `2` and `3` give the exact counts for the 33 sample ages; `-np 4` misses the last age.
 
-1. Thread Distribution:
+## 👥 Team
 
-   - The root process distributes the merged dataset evenly among the available threads.
-   - Each thread calculates the frequency of age groups in its portion of the dataset.
+| Name | GitHub |
+|---|---|
+| Khaled Ashraf Hanafy | [@KhaledAshrafH](https://github.com/KhaledAshrafH) |
+| Ahmed Sayed Hassan | [@AhmedSayed117](https://github.com/AhmedSayed117) |
+| Samah Moustafa Hussien | [@SamahMoustafa](https://github.com/SamahMoustafa) |
 
-2. Thread Synchronization:
+## 📄 License
 
-   - OpenMP synchronization constructs, such as `omp barrier` and `omp critical`, are used to ensure correct accumulation of frequency counts from each thread.
+Distributed under the **MIT License**. See [`LICENSE.md`](LICENSE.md) for details.
 
-### Histogram Calculation
+---
 
-1. Interval Calculation:
-
-   - The program divides the age range into intervals based on the number of bars specified.
-   - The range is determined by dividing the total range of ages by the number of bars.
-
-2. Frequency Counting:
-
-   - Each thread counts the number of data points falling into its assigned interval.
-   - The thread-local counts are accumulated to obtain the final frequency counts for each interval.
-
-3. Output Generation:
-
-   - The results are then printed to the console, showing the range of each interval and the count of data points within it.
-
-## How to Run the Code
-
-1. Ensure that you have MPI and OpenMP installed on your system.
-2. Compile the code using the appropriate compiler for MPI and OpenMP.
-3. Execute the compiled program, providing the required inputs as prompted.
-4. The program will read the dataset from the file named "dataset.txt".
-5. After processing, the program will display the frequency histogram on the console.
-
-## Dataset Format
-
-The dataset should be stored in a text file named `dataset.txt`. Each line of the file represents a data point, which should be a valid age value. The program assumes that the dataset file is properly formatted and contains one age value per line.
-
-## Error Handling
-
-The program currently assumes that the input values provided are valid. However, for robustness, you may need to add error handling and input validation to handle incorrect inputs. Additionally, file read errors should be handled gracefully.
-
-## Further Improvements
-
-Here are some potential improvements for the program:
-
-- Error handling and input validation can be added to handle incorrect inputs and file read errors.
-- The program can be extended to support different data types and formats for the dataset.
-- Additional statistical calculations, such as mean and standard deviation, can be included.
-- Visualization libraries can be integrated to generate a graphical representation of the histogram.
-
-
-## Contributing
-
-Contributions are welcome! If you find any issues or have suggestions for improvement, please open an issue or submit a pull request.
-
-
-## Authors
-
-- [Khaled Ashraf Hanafy Mahmoud - 20190186](https://github.com/KhaledAshrafH).
-- [Ahmed Sayed Hassan Youssef - 20190034](https://github.com/AhmedSayed117).
-- [Samah Moustafa Hussien Mahmoud - 20190248](https://github.com/Samah-20190248).
-
-## License
-
-This program is licensed under the [MIT License](LICENSE.md).
+<div align="center">
+  <sub>Built by <a href="https://github.com/KhaledAshrafH">Khaled Ashraf</a> &nbsp;·&nbsp; <a href="https://khaledashraf.vercel.app/en">Portfolio</a> &nbsp;·&nbsp; <a href="https://linkedin.com/in/5aleda4rf">LinkedIn</a></sub>
+  <br />
+  <sub>If you find this project useful, consider giving it a ⭐</sub>
+</div>
