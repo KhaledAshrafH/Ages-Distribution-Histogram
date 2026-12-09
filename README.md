@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/cover.png" alt="Ages Distribution Histogram cover" width="100%" />
+<img src="Ages-Distribution-Histogram-cover-rounded.png" alt="Ages Distribution Histogram cover" width="100%" />
 
 # Ages Distribution Histogram
 
